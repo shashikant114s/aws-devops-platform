@@ -50,3 +50,134 @@ python -m pip check
 ```
 
 All six application tests passed during local verification. One dependency deprecation warning remains in the test client.
+
+## Docker Containerization
+
+The application is packaged using a multi-stage Docker build with Python 3.11 and a Debian slim base image.
+
+Runtime dependencies are pinned in `app/requirements.lock`. Development dependencies and test files are excluded from the production image.
+
+### Build the image
+
+Run the following command from the repository root:
+
+```bash
+docker build --pull -t aws-devops-platform:1.0.0 -f app/Dockerfile app
+```
+
+### Run the container
+
+```bash
+docker run -d --name devops-sample-api \
+  -p 127.0.0.1:8080:8000 \
+  --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --cap-drop ALL \
+  --security-opt no-new-privileges:true \
+  --memory 256m \
+  --cpus 0.5 \
+  -e APP_ENV=local-docker \
+  aws-devops-platform:1.0.0
+```
+
+The application is available at `http://localhost:8080`.
+
+### Container verification
+
+```bash
+docker ps
+docker inspect devops-sample-api --format '{{.State.Health.Status}}'
+docker exec devops-sample-api id
+docker logs devops-sample-api
+docker stats --no-stream devops-sample-api
+```
+
+### Security controls
+
+- Non-root container user (UID 10001).
+- Read-only root filesystem.
+- All Linux capabilities dropped.
+- Privilege escalation restricted.
+- CPU and memory limits.
+- HTTP-based container health check.
+
+The filesystem, capability, privilege and resource restrictions are applied through container runtime options.
+
+### Local verification results
+
+| Parameter | Result |
+|---|---|
+| Docker image size | 171 MB |
+| Observed CPU usage | 0.12% |
+| Observed memory usage | 48.16 MiB |
+| Configured memory limit | 256 MiB |
+
+These measurements were collected during local container verification and do not represent production load testing.
+
+### Stop and remove the container
+
+```bash
+docker stop -t 10 devops-sample-api
+docker rm devops-sample-api
+```
+
+## AWS Infrastructure
+
+AWS infrastructure is defined using Terraform. The configuration is organized into reusable modules and a separate production environment.
+
+### Requirements
+
+- Terraform 1.10 or later (below 2.0).
+- AWS provider 6.x.
+- AWS credentials are required only for operations that access AWS.
+
+The configuration was locally initialized using Terraform 1.13.3 and AWS provider 6.75.0.
+
+### Directory structure
+
+```text
+terraform/
+├── bootstrap/
+├── modules/
+└── environments/
+    └── production/
+```
+
+The bootstrap configuration manages the S3 bucket required for Terraform remote state. The production environment will use reusable infrastructure modules.
+
+### Remote state
+
+Terraform uses an S3 backend with native state locking.
+
+The bootstrap configuration includes:
+
+- S3 bucket versioning.
+- Server-side encryption.
+- Public access blocking.
+- Bucket owner enforced object ownership.
+- HTTPS-only bucket policy.
+- Protection against accidental bucket destruction through Terraform.
+
+The production backend uses a partial configuration. An example configuration is provided in `terraform/environments/production/backend.hcl.example`.
+
+### Local validation
+
+The Terraform configuration can be initialized and validated without connecting to the remote state backend.
+
+Run the following commands from the repository root:
+
+```bash
+terraform fmt -check -recursive terraform
+
+terraform -chdir=terraform/bootstrap init -backend=false
+terraform -chdir=terraform/bootstrap validate
+
+terraform -chdir=terraform/environments/production init -backend=false
+terraform -chdir=terraform/environments/production validate
+```
+
+Provider lock files are maintained in version control with checksums for Windows AMD64 and Linux AMD64.
+
+### Deployment status
+
+AWS resources have not been provisioned as part of this assessment. Local validation does not verify AWS permissions, service quotas or deployment behavior.
