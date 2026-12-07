@@ -181,3 +181,41 @@ Provider lock files are maintained in version control with checksums for Windows
 ### Deployment status
 
 AWS resources have not been provisioned as part of this assessment. Local validation does not verify AWS permissions, service quotas or deployment behavior.
+
+### VPC and Networking
+
+The VPC module defines a two-availability-zone network for the production environment.
+
+| Component | Configuration |
+|---|---|
+| Region | ap-south-1 |
+| VPC CIDR | 10.0.0.0/16 |
+| Public subnets | 2 |
+| Private subnets | 2 |
+| Internet Gateway | 1 |
+| NAT Gateways | 1 per availability zone |
+| VPC Flow Logs | CloudWatch Logs |
+| Log retention | 30 days |
+
+Public subnets are intended for internet-facing load balancers and NAT Gateways. Private subnets are intended for EKS worker nodes and application workloads.
+
+Each private subnet uses a NAT Gateway in the same availability zone. Automatic public IP assignment is disabled for both public and private subnets.
+
+Subnet discovery tags are configured for future AWS Load Balancer Controller integration.
+
+VPC Flow Logs capture accepted and rejected network traffic. Log delivery uses a dedicated IAM role with restricted CloudWatch Logs permissions.
+
+The network configuration is reusable through the Terraform VPC module. CIDR ranges, availability zones and Flow Logs settings are configurable through the production environment.
+
+### VPC module tests
+
+Terraform native tests use a mock AWS provider to verify the expected network topology and configuration without provisioning AWS resources.
+
+```bash
+terraform -chdir=terraform/modules/vpc init -backend=false
+terraform -chdir=terraform/modules/vpc test
+```
+
+The tests cover subnet counts, NAT Gateway counts, private subnet configuration, DNS settings, Flow Logs configuration and rejection of single-availability-zone configurations.
+
+The infrastructure has not been deployed to AWS. Network connectivity, IAM authorization and log delivery have not been verified against live AWS resources.

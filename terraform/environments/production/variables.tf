@@ -15,3 +15,30 @@ variable "environment" {
   type        = string
   default     = "production"
 }
+
+variable "vpc_cidr" {
+  description = "IPv4 CIDR block for the production VPC"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "subnets" {
+  description = "Public and private subnet configuration"
+
+  type = map(object({
+    public_cidr  = string
+    private_cidr = string
+  }))
+}
+
+variable "enable_flow_logs" {
+  description = "Enable VPC Flow Logs"
+  type        = bool
+  default     = true
+}
+
+variable "flow_log_retention_days" {
+  description = "VPC Flow Logs retention in days"
+  type        = number
+  default     = 30
+}
