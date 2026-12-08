@@ -258,3 +258,61 @@ No AWS resources have been provisioned. Registry authentication, image publishin
 Image retention must be coordinated with deployment and rollback requirements before production use.
 
 All four ECR module tests passed during local verification.
+
+### Kubernetes Infrastructure (Amazon EKS)
+
+The EKS module defines a managed Kubernetes cluster with a managed EC2 node group in private subnets across two availability zones.
+
+| Configuration | Value |
+|---|---|
+| Kubernetes version | 1.34 (configurable) |
+| Worker instance type | t3.large |
+| Node operating system | Amazon Linux 2023 |
+| Capacity type | On-demand |
+| Minimum nodes | 2 |
+| Desired nodes | 2 |
+| Maximum nodes | 4 |
+| Root volume | 30 GiB encrypted gp3 |
+| API endpoint | Private by default |
+| Control plane logging | All five log types |
+| Log retention | 30 days |
+
+The cluster uses dedicated IAM roles for the control plane, worker nodes, VPC CNI and EBS CSI driver.
+
+Worker nodes use IAM-based ECR image pull permissions. IMDSv2 is required, and root volumes are encrypted.
+
+Cluster administration is managed through explicit EKS access entries. Implicit cluster creator administrator permissions are disabled.
+
+#### Managed add-ons
+
+- Amazon VPC CNI
+- CoreDNS
+- kube-proxy
+- Amazon EBS CSI driver
+- EKS Pod Identity Agent
+
+Pod Identity provides dedicated AWS permissions to the VPC CNI and EBS CSI workloads.
+
+#### Cluster access
+
+The Kubernetes API endpoint is private by default. Administrative and deployment operations require network connectivity to the VPC and appropriate IAM and Kubernetes authorization.
+
+The planned CI/CD deployment job requires a VPC-connected runner.
+
+#### EKS module tests
+
+```bash
+terraform -chdir=terraform/modules/eks init -backend=false
+terraform -chdir=terraform/modules/eks validate
+terraform -chdir=terraform/modules/eks test
+```
+
+The tests use a mock AWS provider to verify cluster security, node configuration, managed add-ons and input validation.
+
+#### Deployment considerations
+
+AWS resources have not been provisioned. Cluster creation, node registration, add-on compatibility, system-image registry access and IAM authorization have not been verified against live AWS services.
+
+Node capacity and scaling limits are initial configuration values rather than load-tested production sizing. Automatic workload-driven node scaling is not configured.
+
+Before deployment, verify the Kubernetes version, pin compatible add-on versions and configure authorized administrator access and private network connectivity.

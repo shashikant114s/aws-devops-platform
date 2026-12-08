@@ -54,3 +54,60 @@ variable "ecr_untagged_image_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "kubernetes_version" {
+  description = "Kubernetes version for production EKS"
+  type        = string
+  default     = "1.34"
+}
+
+variable "eks_instance_types" {
+  description = "EC2 instance types for EKS worker nodes"
+  type        = list(string)
+  default     = ["t3.large"]
+}
+
+variable "eks_node_scaling" {
+  description = "Production EKS node scaling configuration"
+
+  type = object({
+    min_size     = number
+    desired_size = number
+    max_size     = number
+  })
+
+  default = {
+    min_size     = 2
+    desired_size = 2
+    max_size     = 4
+  }
+}
+
+variable "eks_node_disk_size" {
+  description = "Worker node root volume size in GiB"
+  type        = number
+  default     = 30
+}
+
+variable "eks_endpoint_public_access" {
+  description = "Enable public Kubernetes API access"
+  type        = bool
+  default     = false
+}
+
+variable "eks_public_access_cidrs" {
+  description = "Approved CIDRs for public API access"
+  type        = list(string)
+  default     = []
+}
+
+variable "eks_admin_principal_arns" {
+  description = "Authorized EKS administrator IAM principal ARNs"
+  type        = set(string)
+}
+
+variable "eks_log_retention_days" {
+  description = "Control plane log retention in days"
+  type        = number
+  default     = 30
+}
