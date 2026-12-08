@@ -219,3 +219,42 @@ terraform -chdir=terraform/modules/vpc test
 The tests cover subnet counts, NAT Gateway counts, private subnet configuration, DNS settings, Flow Logs configuration and rejection of single-availability-zone configurations.
 
 The infrastructure has not been deployed to AWS. Network connectivity, IAM authorization and log delivery have not been verified against live AWS resources.
+
+### Container Registry (Amazon ECR)
+
+The ECR module defines a private container registry for application images.
+
+| Configuration | Value |
+|---|---|
+| Repository | aws-devops-platform-production |
+| Image tags | Immutable |
+| Scan on push | Enabled |
+| Encryption | AES256 |
+| Maximum image count | 50 |
+| Untagged image retention | 7 days |
+
+The repository is configured with protection against accidental Terraform destruction and forced deletion of non-empty repositories.
+
+Image lifecycle rules manage storage by expiring old and untagged images. Retention settings are configurable through the production environment.
+
+Application images will use versioned tags associated with Git commits instead of the `latest` tag.
+
+Registry access will be managed through IAM roles. The CI/CD role will publish images, while EKS worker nodes will receive image pull permissions.
+
+### ECR module tests
+
+Run the following commands from the repository root:
+
+```bash
+terraform -chdir=terraform/modules/ecr init -backend=false
+terraform -chdir=terraform/modules/ecr validate
+terraform -chdir=terraform/modules/ecr test
+```
+
+The tests use a mock AWS provider to verify repository security settings, lifecycle configuration and input validation.
+
+No AWS resources have been provisioned. Registry authentication, image publishing, vulnerability scanning and image expiration have not been verified against live AWS services.
+
+Image retention must be coordinated with deployment and rollback requirements before production use.
+
+All four ECR module tests passed during local verification.

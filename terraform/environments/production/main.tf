@@ -16,3 +16,19 @@ module "vpc" {
     Component = "networking"
   }
 }
+
+module "ecr" {
+  source = "../../modules/ecr"
+
+  repository_name = local.name
+
+  max_image_count = var.ecr_max_image_count
+
+  untagged_image_retention_days = (
+    var.ecr_untagged_image_retention_days
+  )
+
+  tags = {
+    Component = "container-registry"
+  }
+}
