@@ -44,3 +44,18 @@ eks_admin_principal_arns = [
 ]
 
 eks_log_retention_days = 30
+
+# GitHub Actions configuration
+
+github_repository  = "shashikant114s/aws-devops-platform"
+github_branch      = "main"
+github_environment = "production"
+
+existing_github_oidc_provider_arn = null
+
+# Application identity and secrets
+
+application_namespace       = "sample-api"
+application_service_account = "sample-api"
+
+secret_recovery_window_days = 30
