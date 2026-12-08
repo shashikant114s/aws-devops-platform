@@ -78,9 +78,9 @@ run "verify_secret_read_actions" {
       toset(
         jsondecode(aws_iam_role_policy.application_secret.policy)
         .Statement[0].Action
-      ) == toset([
-        "secretsmanager:GetSecretValue",
-        "secretsmanager:DescribeSecret"
+        ) == toset([
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:DescribeSecret"
       ])
     )
 

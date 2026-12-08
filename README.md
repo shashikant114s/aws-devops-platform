@@ -365,3 +365,51 @@ terraform -chdir=terraform/modules/secrets test
 The tests use mock AWS providers to verify OIDC trust restrictions, repository-scoped permissions, namespace-scoped deployment access, secret recovery settings and workload identity configuration.
 
 Live AWS authentication, IAM authorization and secret retrieval have not been tested.
+
+### Terraform Validation
+
+The infrastructure is organized into five reusable modules and a production root module. Remote state infrastructure is managed through a separate bootstrap configuration.
+
+| Module | Responsibility |
+|---|---|
+| VPC | Networking, routing and network visibility |
+| ECR | Private container registry |
+| EKS | Kubernetes cluster and managed worker nodes |
+| IAM | GitHub OIDC and CI/CD access |
+| Secrets | Secret storage and application workload identity |
+
+#### Local verification
+
+Run the validation script from the repository root:
+
+```bash
+bash scripts/validate-terraform.sh
+```
+
+Windows PowerShell:
+
+```powershell
+.\scripts\validate-terraform.ps1
+```
+
+The scripts check Terraform formatting, initialize providers without connecting to the remote backend, validate configurations and execute mock-provider tests.
+
+#### Infrastructure security scanning
+
+Checkov is used to identify potential security misconfigurations in the Terraform configuration.
+
+```bash
+checkov --directory terraform --framework terraform --compact
+```
+
+Security findings must be reviewed and either resolved or documented with an explicit justification.
+
+#### Deployment
+
+See the [Terraform deployment runbook](docs/runbooks/terraform-deployment.md) for provisioning instructions and prerequisites.
+
+#### Verification scope
+
+No live AWS infrastructure has been provisioned as part of this assessment.
+
+Local validation and mock-provider tests verify configuration structure and selected architectural assertions. They do not guarantee successful AWS provisioning, runtime connectivity, service compatibility or IAM authorization.

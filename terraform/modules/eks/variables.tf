@@ -18,11 +18,6 @@ variable "private_subnet_ids" {
   }
 }
 
-variable "ecr_repository_arn" {
-  description = "ARN of the ECR repository used by worker nodes"
-  type        = string
-}
-
 variable "instance_types" {
   description = "EC2 instance types for managed worker nodes"
   type        = list(string)

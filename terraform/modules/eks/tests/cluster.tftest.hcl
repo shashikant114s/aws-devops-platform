@@ -1,21 +1,61 @@
 mock_provider "aws" {
+  override_during = plan
+
   mock_data "aws_partition" {
     defaults = {
       partition = "aws"
     }
   }
-}
 
+  mock_data "aws_caller_identity" {
+    defaults = {
+      account_id = "123456789012"
+    }
+  }
+
+  mock_data "aws_iam_policy_document" {
+    defaults = {
+      json = <<-JSON
+        {
+          "Version": "2012-10-17",
+          "Statement": []
+        }
+      JSON
+    }
+  }
+
+  mock_resource "aws_eks_cluster" {
+    defaults = {
+      arn      = "arn:aws:eks:ap-south-1:123456789012:cluster/aws-devops-platform-test"
+      endpoint = "https://mock-eks-cluster.example.com"
+      status   = "ACTIVE"
+
+      certificate_authority = [
+        {
+          data = "bW9jay1jZXJ0aWZpY2F0ZQ=="
+        }
+      ]
+
+      identity = [
+        {
+          oidc = [
+            {
+              issuer = "https://oidc.eks.ap-south-1.amazonaws.com/id/MOCKOIDC1234567890"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
 variables {
-  cluster_name       = "test-eks"
+  cluster_name       = "aws-devops-platform-test"
   kubernetes_version = "1.34"
 
   private_subnet_ids = [
     "subnet-0123456789abcdef0",
     "subnet-0123456789abcdef1"
   ]
-
-  ecr_repository_arn = "arn:aws:ecr:ap-south-1:123456789012:repository/test"
 
   admin_principal_arns = [
     "arn:aws:iam::123456789012:role/EKSAdministrator"

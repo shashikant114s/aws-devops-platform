@@ -36,6 +36,7 @@ resource "aws_eks_cluster" "this" {
   }
 
   lifecycle {
+    prevent_destroy = true
     precondition {
       condition = (
         !var.endpoint_public_access ||

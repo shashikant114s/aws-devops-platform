@@ -72,7 +72,7 @@ resource "aws_eks_node_group" "this" {
 
   depends_on = [
     aws_iam_role_policy_attachment.node,
-    aws_iam_role_policy.node_ecr,
+    aws_iam_role_policy_attachment.node_ecr,
     aws_eks_addon.vpc_cni,
     aws_eks_addon.pod_identity_agent
   ]
