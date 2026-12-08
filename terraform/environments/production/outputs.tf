@@ -52,3 +52,38 @@ output "ecr_registry_id" {
   description = "Production ECR registry account ID"
   value       = module.ecr.registry_id
 }
+
+output "eks_cluster_name" {
+  description = "Production EKS cluster name"
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_arn" {
+  description = "Production EKS cluster ARN"
+  value       = module.eks.cluster_arn
+}
+
+output "eks_cluster_endpoint" {
+  description = "Production Kubernetes API endpoint"
+  value       = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_version" {
+  description = "Production Kubernetes version"
+  value       = module.eks.cluster_version
+}
+
+output "eks_node_group_name" {
+  description = "Production managed node group name"
+  value       = module.eks.node_group_name
+}
+
+output "eks_node_role_arn" {
+  description = "Production EKS worker node IAM role"
+  value       = module.eks.node_role_arn
+}
+
+output "eks_control_plane_log_group" {
+  description = "CloudWatch log group for EKS control plane"
+  value       = module.eks.control_plane_log_group
+}
