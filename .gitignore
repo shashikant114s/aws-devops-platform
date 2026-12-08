@@ -11,6 +11,12 @@ htmlcov/
 dist/
 build/
 
+# Local development tools
+.venv-tools/
+
+# Generated security reports
+reports/security/
+
 # Terraform
 **/.terraform/*
 *.tfstate

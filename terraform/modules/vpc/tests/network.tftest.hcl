@@ -1,4 +1,5 @@
 mock_provider "aws" {
+  override_during = plan
   mock_data "aws_iam_policy_document" {
     defaults = {
       json = <<-JSON
@@ -123,4 +124,18 @@ run "reject_single_availability_zone" {
   expect_failures = [
     var.subnets
   ]
+}
+
+run "verify_default_security_group" {
+  command = apply
+
+  assert {
+    condition     = length(aws_default_security_group.this.ingress) == 0
+    error_message = "Default security group must not allow inbound traffic."
+  }
+
+  assert {
+    condition     = length(aws_default_security_group.this.egress) == 0
+    error_message = "Default security group must not allow outbound traffic."
+  }
 }

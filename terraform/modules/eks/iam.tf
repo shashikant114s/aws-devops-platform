@@ -56,43 +56,10 @@ resource "aws_iam_role_policy_attachment" "node" {
 
 # Repository-scoped ECR pull permissions
 
-resource "aws_iam_role_policy" "node_ecr" {
-  name = "ecr-image-pull"
-  role = aws_iam_role.node.id
+resource "aws_iam_role_policy_attachment" "node_ecr" {
+  role = aws_iam_role.node.name
 
-  policy = jsonencode({
-    Version = "2012-10-17"
-
-    Statement = [
-      {
-        Effect   = "Allow"
-        Action   = ["ecr:GetAuthorizationToken"]
-        Resource = "*"
-      },
-      {
-        Effect = "Allow"
-
-        Action = [
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer"
-        ]
-
-        Resource = var.ecr_repository_arn
-      },
-      {
-        Effect = "Allow"
-
-        Action = [
-          "ecr:BatchCheckLayerAvailability",
-          "ecr:BatchGetImage",
-          "ecr:GetDownloadUrlForLayer"
-        ]
-
-        Resource = "arn:${data.aws_partition.current.partition}:ecr:*:602401143452:repository/*"
-      }
-    ]
-  })
+  policy_arn = "${local.aws_managed_policy_prefix}/AmazonEC2ContainerRegistryPullOnly"
 }
 
 # EKS Pod Identity roles

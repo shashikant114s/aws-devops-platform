@@ -40,7 +40,6 @@ module "eks" {
   kubernetes_version = var.kubernetes_version
 
   private_subnet_ids = module.vpc.private_subnet_ids
-  ecr_repository_arn = module.ecr.repository_arn
 
   instance_types = var.eks_instance_types
   node_scaling   = var.eks_node_scaling
