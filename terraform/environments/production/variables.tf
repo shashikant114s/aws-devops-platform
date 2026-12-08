@@ -42,3 +42,15 @@ variable "flow_log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "ecr_max_image_count" {
+  description = "Maximum number of images retained in ECR"
+  type        = number
+  default     = 50
+}
+
+variable "ecr_untagged_image_retention_days" {
+  description = "Retention period for untagged ECR images"
+  type        = number
+  default     = 7
+}

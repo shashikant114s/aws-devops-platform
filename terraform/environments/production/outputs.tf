@@ -32,3 +32,23 @@ output "vpc_flow_log_group" {
   description = "CloudWatch log group for VPC Flow Logs"
   value       = module.vpc.flow_log_group_name
 }
+
+output "ecr_repository_name" {
+  description = "Production ECR repository name"
+  value       = module.ecr.repository_name
+}
+
+output "ecr_repository_arn" {
+  description = "Production ECR repository ARN"
+  value       = module.ecr.repository_arn
+}
+
+output "ecr_repository_url" {
+  description = "Production ECR repository URL"
+  value       = module.ecr.repository_url
+}
+
+output "ecr_registry_id" {
+  description = "Production ECR registry account ID"
+  value       = module.ecr.registry_id
+}
