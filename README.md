@@ -413,3 +413,84 @@ See the [Terraform deployment runbook](docs/runbooks/terraform-deployment.md) fo
 No live AWS infrastructure has been provisioned as part of this assessment.
 
 Local validation and mock-provider tests verify configuration structure and selected architectural assertions. They do not guarantee successful AWS provisioning, runtime connectivity, service compatibility or IAM authorization.
+
+## Kubernetes Deployment
+
+The application is packaged as a Helm chart for local Kubernetes testing and AWS EKS deployment.
+
+### Chart features
+
+- Configurable container image and environment settings
+- Kubernetes Deployment and ClusterIP Service
+- Startup, liveness and readiness probes
+- CPU and memory requests and limits
+- Non-root container execution and read-only root filesystem
+- Horizontal Pod Autoscaler
+- Pod Disruption Budget
+- Rolling updates and Helm rollback support
+- ConfigMap-based application configuration
+
+### Local deployment
+
+Prerequisites: Docker, Minikube, kubectl and Helm.
+
+```bash
+minikube start -p devops-assessment \
+  --driver=docker \
+  --cpus=2 \
+  --memory=4096 \
+  --kubernetes-version=v1.34.1
+
+minikube addons enable metrics-server -p devops-assessment
+
+docker build -t aws-devops-platform:1.0.0 \
+  -f app/Dockerfile app
+
+minikube image load aws-devops-platform:1.0.0 \
+  -p devops-assessment
+```
+
+Validate the chart:
+
+```bash
+helm lint ./helm/sample-api \
+  -f ./helm/sample-api/values-local.yaml
+```
+
+Deploy the application:
+
+```bash
+helm upgrade --install sample-api ./helm/sample-api \
+  --kube-context devops-assessment \
+  --namespace sample-api \
+  --create-namespace \
+  -f ./helm/sample-api/values-local.yaml \
+  --atomic --wait --timeout 5m
+```
+
+Verify resources:
+
+```bash
+kubectl --context devops-assessment get all -n sample-api
+```
+
+Access the application:
+
+```bash
+kubectl --context devops-assessment \
+  port-forward service/sample-api 8080:80 -n sample-api
+```
+
+Application endpoints are available at `http://localhost:8080`.
+
+### Production configuration
+
+The production values file enables autoscaling and production environment settings. The CI/CD pipeline supplies the ECR image repository and image tag during deployment.
+
+Production deployment requires an accessible EKS cluster, authorized deployment identity, application namespace and Metrics Server.
+
+### Verification scope
+
+Local verification covers Helm rendering, Kubernetes deployment, application health, container security, pod recovery, rolling updates and rollback.
+
+AWS EKS deployment and workload identity integration require live environment verification. Resource sizing and autoscaling thresholds are initial configuration values and have not been validated through production load testing.
