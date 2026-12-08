@@ -87,3 +87,38 @@ output "eks_control_plane_log_group" {
   description = "CloudWatch log group for EKS control plane"
   value       = module.eks.control_plane_log_group
 }
+
+output "github_oidc_provider_arn" {
+  description = "GitHub Actions OIDC provider ARN"
+  value       = module.iam.github_oidc_provider_arn
+}
+
+output "github_ci_role_arn" {
+  description = "IAM role ARN for image publishing"
+  value       = module.iam.ci_role_arn
+}
+
+output "github_cd_role_arn" {
+  description = "IAM role ARN for application deployment"
+  value       = module.iam.cd_role_arn
+}
+
+output "application_namespace" {
+  description = "Application Kubernetes namespace"
+  value       = module.iam.application_namespace
+}
+
+output "application_secret_arn" {
+  description = "ARN of the application secret"
+  value       = module.secrets.secret_arn
+}
+
+output "application_secret_name" {
+  description = "Name of the application secret"
+  value       = module.secrets.secret_name
+}
+
+output "application_role_arn" {
+  description = "IAM role ARN for application workloads"
+  value       = module.secrets.application_role_arn
+}

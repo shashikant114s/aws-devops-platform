@@ -60,3 +60,52 @@ module "eks" {
     module.vpc
   ]
 }
+module "iam" {
+  source = "../../modules/iam"
+
+  name = local.name
+
+  github_repository  = var.github_repository
+  github_branch      = var.github_branch
+  github_environment = var.github_environment
+
+  existing_oidc_provider_arn = (
+    var.existing_github_oidc_provider_arn
+  )
+
+  ecr_repository_arn = module.ecr.repository_arn
+
+  eks_cluster_name = module.eks.cluster_name
+  eks_cluster_arn  = module.eks.cluster_arn
+
+  application_namespace = var.application_namespace
+
+  tags = {
+    Component = "cicd-identity"
+  }
+
+  depends_on = [
+    module.eks
+  ]
+}
+
+module "secrets" {
+  source = "../../modules/secrets"
+
+  name = local.name
+
+  eks_cluster_name = module.eks.cluster_name
+
+  application_namespace = var.application_namespace
+  service_account_name  = var.application_service_account
+
+  recovery_window_in_days = var.secret_recovery_window_days
+
+  tags = {
+    Component = "secrets-management"
+  }
+
+  depends_on = [
+    module.eks
+  ]
+}

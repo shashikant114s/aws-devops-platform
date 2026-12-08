@@ -316,3 +316,52 @@ AWS resources have not been provisioned. Cluster creation, node registration, ad
 Node capacity and scaling limits are initial configuration values rather than load-tested production sizing. Automatic workload-driven node scaling is not configured.
 
 Before deployment, verify the Kubernetes version, pin compatible add-on versions and configure authorized administrator access and private network connectivity.
+
+### IAM and GitHub Actions Authentication
+
+GitHub Actions uses AWS IAM OpenID Connect (OIDC) federation instead of permanent AWS access keys.
+
+Separate IAM roles are configured for image publishing and application deployment.
+
+| Role | Access |
+|---|---|
+| CI publishing role | Application ECR repository |
+| CD deployment role | EKS cluster discovery and application namespace |
+| Application role | Application-specific Secrets Manager secret |
+
+The CI role trust policy is restricted to the configured GitHub repository and main branch. The CD role trust policy is restricted to the production GitHub environment.
+
+Deployment access uses EKS access entries and a namespace-scoped access policy.
+
+The production GitHub environment must restrict authorized deployment branches. Deployment also requires a runner with network connectivity to the private EKS API endpoint.
+
+An existing GitHub OIDC provider can be reused if one is already configured in the AWS account.
+
+### Secrets Management
+
+AWS Secrets Manager is used to define application-specific secret storage.
+
+The Terraform configuration manages secret metadata, recovery settings, IAM permissions and an EKS Pod Identity association. Actual secret values are not included in the repository or Terraform configuration.
+
+The application identity is restricted to the following Kubernetes resources:
+
+- Namespace: `sample-api`
+- Service account: `sample-api`
+
+The application IAM role has read-only access to its designated secret.
+
+Secret values must be populated separately by an authorized operator. The current sample application does not require runtime secrets, and secret retrieval or injection has not been implemented.
+
+### IAM and Secrets module tests
+
+```bash
+terraform -chdir=terraform/modules/iam init -backend=false
+terraform -chdir=terraform/modules/iam test
+
+terraform -chdir=terraform/modules/secrets init -backend=false
+terraform -chdir=terraform/modules/secrets test
+```
+
+The tests use mock AWS providers to verify OIDC trust restrictions, repository-scoped permissions, namespace-scoped deployment access, secret recovery settings and workload identity configuration.
+
+Live AWS authentication, IAM authorization and secret retrieval have not been tested.

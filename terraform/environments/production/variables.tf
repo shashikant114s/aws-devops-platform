@@ -111,3 +111,44 @@ variable "eks_log_retention_days" {
   type        = number
   default     = 30
 }
+
+variable "github_repository" {
+  description = "GitHub repository authorized for CI/CD"
+  type        = string
+}
+
+variable "github_branch" {
+  description = "Branch authorized to publish application images"
+  type        = string
+  default     = "main"
+}
+
+variable "github_environment" {
+  description = "GitHub environment authorized for deployment"
+  type        = string
+  default     = "production"
+}
+
+variable "existing_github_oidc_provider_arn" {
+  description = "Existing GitHub OIDC provider ARN"
+  type        = string
+  default     = null
+}
+
+variable "application_namespace" {
+  description = "Kubernetes application namespace"
+  type        = string
+  default     = "sample-api"
+}
+
+variable "application_service_account" {
+  description = "Kubernetes application service account"
+  type        = string
+  default     = "sample-api"
+}
+
+variable "secret_recovery_window_days" {
+  description = "Application secret recovery period"
+  type        = number
+  default     = 30
+}
