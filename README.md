@@ -529,3 +529,17 @@ The monitoring stack was validated locally using Minikube, including a controlle
 Production monitoring configuration is provided but has not been deployed to AWS.
 
 For deployment and troubleshooting instructions, see the [Monitoring and Alerting Runbook](docs/runbooks/monitoring-alerting.md).
+
+## Centralized Logging
+
+The platform uses Grafana Alloy and Loki to collect and query structured application logs.
+
+- Kubernetes-native log discovery and collection.
+- Centralized logs from multiple application replicas.
+- JSON parsing and filtering using LogQL.
+- Automatic Loki datasource provisioning in Grafana.
+- Configurable retention and persistent storage.
+
+The logging pipeline was validated locally using Minikube. Production configuration is provided but has not been deployed to AWS.
+
+See the [Centralized Logging Runbook](docs/runbooks/centralized-logging.md) for deployment and troubleshooting instructions.

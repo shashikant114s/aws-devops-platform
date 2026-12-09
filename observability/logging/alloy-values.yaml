@@ -1,0 +1,78 @@
+controller:
+  type: deployment
+  replicas: 1
+
+serviceAccount:
+  create: true
+
+rbac:
+  create: true
+
+alloy:
+  clustering:
+    enabled: false
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  configMap:
+    create: true
+
+    content: |
+      discovery.kubernetes "sample_api" {
+        role = "pod"
+
+        namespaces {
+          names = ["sample-api"]
+        }
+      }
+
+      discovery.relabel "sample_api" {
+        targets = discovery.kubernetes.sample_api.targets
+
+        rule {
+          source_labels = [
+            "__meta_kubernetes_pod_label_app_kubernetes_io_name",
+          ]
+          regex = "sample-api"
+          action = "keep"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label = "namespace"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label = "pod"
+        }
+
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label = "container"
+        }
+
+        rule {
+          source_labels = [
+            "__meta_kubernetes_pod_label_app_kubernetes_io_name",
+          ]
+          target_label = "app"
+        }
+      }
+
+      loki.source.kubernetes "sample_api" {
+        targets = discovery.relabel.sample_api.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.logging.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
