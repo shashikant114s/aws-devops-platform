@@ -1,0 +1,178 @@
+name: Continuous Delivery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+jobs:
+  verify-ci:
+    name: Verify successful CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Verify deployment source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Production delivery requires the main branch."
+            exit 1
+          fi
+
+          SUCCESSFUL_RUNS=$(gh api \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&amp;branch=main&amp;status=success" \
+            --jq '.total_count')
+
+          if [[ "$SUCCESSFUL_RUNS" -lt 1 ]]; then
+            echo "No successful CI run found for this commit."
+            exit 1
+          fi
+
+  publish:
+    name: Build and publish container
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: verify-ci
+
+    permissions:
+      contents: read
+      id-token: write
+
+    outputs:
+      image_repository: ${{ steps.image.outputs.repository }}
+      image_tag: ${{ steps.image.outputs.tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build container image
+        run: |
+          docker build --pull \
+            -t sample-api:release \
+            -f app/Dockerfile app
+
+      - name: Scan container image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: sample-api:release
+          format: table
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+          ignore-unfixed: true
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_PUBLISH_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-ecr-publish
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Tag and publish image
+        id: image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+          ECR_REPOSITORY: ${{ vars.AWS_ECR_REPOSITORY }}
+        run: |
+          set -euo pipefail
+
+          IMAGE_REPOSITORY="${ECR_REGISTRY}/${ECR_REPOSITORY}"
+          IMAGE_TAG="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          docker tag sample-api:release \
+            "${IMAGE_REPOSITORY}:${IMAGE_TAG}"
+
+          docker push "${IMAGE_REPOSITORY}:${IMAGE_TAG}"
+
+          echo "repository=${IMAGE_REPOSITORY}" >> "$GITHUB_OUTPUT"
+          echo "tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy to Amazon EKS
+    needs: publish
+
+    runs-on: [self-hosted, linux, x64, eks-deploy]
+
+    timeout-minutes: 20
+    environment: production
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      IMAGE_REPOSITORY: ${{ needs.publish.outputs.image_repository }}
+      IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      EKS_CLUSTER_NAME: ${{ vars.AWS_EKS_CLUSTER_NAME }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize Kubernetes configuration path
+        run: |
+          echo "KUBECONFIG=${RUNNER_TEMP}/assessment-kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: github-eks-deploy
+
+      - name: Configure Kubernetes access
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME" \
+            --alias assessment-production \
+            --kubeconfig "$KUBECONFIG"
+
+      - name: Deploy application using Helm
+        run: |
+          helm upgrade --install sample-api helm/sample-api \
+            --kube-context assessment-production \
+            --namespace sample-api \
+            -f helm/sample-api/values-production.yaml \
+            --set-string image.repository="$IMAGE_REPOSITORY" \
+            --set-string image.tag="$IMAGE_TAG" \
+            --atomic \
+            --wait \
+            --timeout 5m \
+            --history-max 5
+
+      - name: Verify application rollout
+        run: |
+          kubectl --context assessment-production \
+            rollout status deployment/sample-api \
+            --namespace sample-api \
+            --timeout=180s
+
+          kubectl --context assessment-production \
+            get pods --namespace sample-api
+
+      - name: Clean up Kubernetes configuration
+        if: always()
+        run: |
+          if [[ -n "${KUBECONFIG:-}" ]]; then
+            rm -f -- "$KUBECONFIG"
+          fi
