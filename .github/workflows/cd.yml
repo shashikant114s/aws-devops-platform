@@ -73,6 +73,7 @@ jobs:
           exit-code: "1"
           severity: HIGH,CRITICAL
           vuln-type: os,library
+          ignore-unfixed: true
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4

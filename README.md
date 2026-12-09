@@ -494,3 +494,22 @@ Production deployment requires an accessible EKS cluster, authorized deployment 
 Local verification covers Helm rendering, Kubernetes deployment, application health, container security, pod recovery, rolling updates and rollback.
 
 AWS EKS deployment and workload identity integration require live environment verification. Resource sizing and autoscaling thresholds are initial configuration values and have not been validated through production load testing.
+
+### Container Security Scanning
+
+Trivy scans container images for high and critical vulnerabilities in operating system packages and application dependencies.
+
+The CI workflow generates a complete vulnerability report and blocks builds containing high or critical vulnerabilities with available fixes.
+
+Unpatched vulnerabilities remain visible in the security report and require review before production deployment.
+
+Security improvements implemented:
+
+- Removed unnecessary Python packaging tools from the runtime image.
+- Migrated the base image from Debian Bookworm to Debian Trixie.
+- Applied available operating system package updates.
+- Retained non-root execution and read-only filesystem support.
+
+The latest scan reported 47 high-severity and zero critical vulnerabilities in Debian packages. No high or critical vulnerabilities were reported in the scanned Python dependencies.
+
+Outstanding operating system vulnerabilities require periodic review and remediation when upstream patches become available.

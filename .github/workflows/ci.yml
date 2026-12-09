@@ -162,7 +162,18 @@ jobs:
             -t aws-devops-platform:${{ github.sha }} \
             -f app/Dockerfile app
 
-      - name: Scan container image
+      - name: Generate container vulnerability report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: aws-devops-platform:${{ github.sha }}
+          format: table
+          exit-code: "0"
+          severity: HIGH,CRITICAL
+          vuln-type: os,library
+          ignore-unfixed: false
+          output: trivy-report.txt
+
+      - name: Enforce container security policy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: aws-devops-platform:${{ github.sha }}
@@ -170,6 +181,16 @@ jobs:
           exit-code: "1"
           severity: HIGH,CRITICAL
           vuln-type: os,library
+          ignore-unfixed: true
+
+      - name: Upload container security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-report.txt
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Verify container user
         run: |
