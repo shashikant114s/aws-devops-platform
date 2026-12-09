@@ -1,0 +1,140 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+
+metadata:
+  name: sample-api-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: sample-api
+    release: monitoring
+
+spec:
+  groups:
+    - name: sample-api.availability
+      rules:
+        - alert: SampleAPIDown
+          expr: |
+            (
+              sum(
+                up{
+                  namespace="sample-api",
+                  service="sample-api"
+                }
+              ) or vector(0)
+            ) == 0
+          for: 1m
+          labels:
+            severity: critical
+            application: sample-api
+          annotations:
+            summary: "Sample API is unavailable"
+            description: >-
+              No healthy Sample API scrape targets have
+              been available for at least one minute.
+
+        - alert: SampleAPITargetDown
+          expr: |
+            up{
+              namespace="sample-api",
+              service="sample-api"
+            } == 0
+          for: 2m
+          labels:
+            severity: warning
+            application: sample-api
+          annotations:
+            summary: "Sample API scrape target is down"
+            description: >-
+              Prometheus cannot scrape target
+              {{ $labels.instance }}.
+
+        - alert: SampleAPIReplicasUnavailable
+          expr: |
+            kube_deployment_status_replicas_available{
+              namespace="sample-api",
+              deployment="sample-api"
+            }
+            <
+            kube_deployment_spec_replicas{
+              namespace="sample-api",
+              deployment="sample-api"
+            }
+          for: 5m
+          labels:
+            severity: warning
+            application: sample-api
+          annotations:
+            summary: "Sample API has unavailable replicas"
+            description: >-
+              Available application replicas have been
+              below the desired replica count for five minutes.
+
+    - name: sample-api.performance
+      rules:
+        - alert: SampleAPIHighErrorRate
+          expr: |
+            (
+              (
+                sum(
+                  rate(http_requests_total{
+                    namespace="sample-api",
+                    service="sample-api",
+                    status=~"5.."
+                  }[5m])
+                ) or vector(0)
+              )
+              /
+              clamp_min(
+                sum(
+                  rate(http_requests_total{
+                    namespace="sample-api",
+                    service="sample-api"
+                  }[5m])
+                ),
+                0.000001
+              )
+            ) > 0.05
+            and
+            sum(
+              rate(http_requests_total{
+                namespace="sample-api",
+                service="sample-api"
+              }[5m])
+            ) > 0.1
+          for: 5m
+          labels:
+            severity: critical
+            application: sample-api
+          annotations:
+            summary: "Sample API HTTP error rate is high"
+            description: >-
+              HTTP 5xx error rate has exceeded 5%
+              for at least five minutes.
+
+        - alert: SampleAPIHighLatency
+          expr: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (
+                rate(http_request_duration_seconds_bucket{
+                  namespace="sample-api",
+                  service="sample-api"
+                }[5m])
+              )
+            ) > 0.5
+            and
+            sum(
+              rate(http_request_duration_seconds_count{
+                namespace="sample-api",
+                service="sample-api"
+              }[5m])
+            ) > 0.1
+          for: 5m
+          labels:
+            severity: warning
+            application: sample-api
+          annotations:
+            summary: "Sample API response latency is high"
+            description: >-
+              P95 response latency has exceeded 500 ms
+              for at least five minutes.
