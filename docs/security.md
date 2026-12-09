@@ -59,3 +59,8 @@ Passing CI does not imply that all security risks have been eliminated.
 The repository demonstrates infrastructure automation, deployment workflows and security controls for the technical assessment.
 
 Before production use, outstanding security findings must be reviewed, access controls hardened, AWS integrations validated and operational requirements confirmed.
+
+- Namespace-scoped Alloy RBAC restricts pod discovery
+  and log access to the sample-api namespace.
+- Collector access to unrelated namespaces and
+  Kubernetes Secrets is denied.
