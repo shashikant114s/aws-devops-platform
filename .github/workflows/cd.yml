@@ -118,7 +118,6 @@ jobs:
       id-token: write
 
     env:
-      KUBECONFIG: ${{ runner.temp }}/assessment-kubeconfig
       IMAGE_REPOSITORY: ${{ needs.publish.outputs.image_repository }}
       IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
       AWS_REGION: ${{ vars.AWS_REGION }}
@@ -127,6 +126,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Initialize Kubernetes configuration path
+        run: |
+          echo "KUBECONFIG=${RUNNER_TEMP}/assessment-kubeconfig" >> "$GITHUB_ENV"
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -168,4 +171,7 @@ jobs:
 
       - name: Clean up Kubernetes configuration
         if: always()
-        run: rm -f "$KUBECONFIG"
+        run: |
+          if [[ -n "${KUBECONFIG:-}" ]]; then
+            rm -f -- "$KUBECONFIG"
+          fi
