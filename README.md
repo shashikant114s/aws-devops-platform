@@ -1,386 +1,163 @@
-## Sample Application
+# AWS DevOps Platform
 
-The project includes a lightweight FastAPI application used to demonstrate containerization, deployment, monitoring, and CI/CD.
+A DevOps technical assessment demonstrating AWS infrastructure as code, containerization, Kubernetes deployment, CI/CD, monitoring, centralized logging and security using a lightweight FastAPI application.
 
-### Run locally
+The application and Kubernetes platform were validated locally using Docker and Minikube. GitHub Actions CI was executed successfully. AWS infrastructure and the production CD workflow are provided as code; live AWS provisioning and deployment were not performed.
 
-Requirements: Python 3.11 or later.
+## Architecture
+
+```mermaid
+flowchart LR
+    DEV[Developer] --> GH[GitHub Actions CI]
+    GH --> CD[Manual CD]
+    CD -->|OIDC| ECR[Amazon ECR]
+    CD --> RUNNER[VPC-connected runner]
+    RUNNER --> EKS[Private Amazon EKS]
+    ECR -->|Image pull| EKS
+    TF[Terraform] -.-> ECR
+    TF -.-> EKS
+    TF -.-> AWS[VPC, IAM, S3 state, Secrets Manager]
+    EKS --> APP[Sample API]
+    APP -->|Metrics| PROM[Prometheus]
+    PROM --> AM[Alertmanager]
+    APP -->|Logs| ALLOY[Grafana Alloy]
+    ALLOY --> LOKI[Loki]
+    GRAF[Grafana] --> PROM
+    GRAF --> LOKI
+```
+
+The diagram represents the proposed AWS deployment, not a live environment. See [Platform Architecture](docs/architecture.md) for detailed diagrams and design decisions.
+
+## Assessment Requirement Mapping
+
+| Requirement | Implementation | Location |
+|---|---|---|
+| AWS infrastructure | Modular Terraform | [`terraform/`](terraform/) |
+| Containerization | Multi-stage Docker image | [`app/Dockerfile`](app/Dockerfile) |
+| Kubernetes deployment | Helm chart | [`helm/sample-api/`](helm/sample-api/) |
+| CI/CD | GitHub Actions | [`.github/workflows/`](.github/workflows/) |
+| Monitoring and alerting | Prometheus, Grafana, Alertmanager | [`observability/monitoring/`](observability/monitoring/) |
+| Centralized logging | Loki and Grafana Alloy | [`observability/logging/`](observability/logging/) |
+| Security | IAM, OIDC, Secrets Manager, RBAC and scanning | [Security](docs/security.md) |
+| Documentation | Architecture, validation and runbooks | [`docs/`](docs/) |
+
+## Repository Structure
+
+```text
+.
+├── .github/workflows/       # CI and CD workflows
+├── app/                     # FastAPI source, tests and Dockerfile
+├── terraform/
+│   ├── bootstrap/           # Remote state infrastructure
+│   ├── modules/             # VPC, ECR, EKS, IAM and secrets
+│   └── environments/production/
+├── helm/sample-api/         # Application chart and environment values
+├── observability/
+│   ├── monitoring/          # Metrics, dashboards and alert rules
+│   └── logging/             # Loki, Alloy, RBAC and datasource
+├── scripts/                 # Terraform validation scripts
+└── docs/                    # Architecture, security and runbooks
+```
+
+## Prerequisites
+
+- Python 3.11, Docker, Git
+- Terraform 1.13.3 (configuration supports >= 1.10 and < 2.0), AWS provider 6.x
+- Minikube, kubectl and Helm 3.19.0
+- AWS CLI and authorized AWS access only for live deployment
+
+Commands below use Bash unless marked PowerShell. Run from the repository root unless specified otherwise.
+
+## Quick Start
+
+### 1. Run the application locally
+
+Windows PowerShell:
 
 ```powershell
 cd app
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-python -m uvicorn src.main:app --host 127.0.0.1 --port 8000
-```
-
-### API endpoints
-
-| Endpoint | Description |
-|---|---|
-| `/` | Application overview |
-| `/health/live` | Liveness check |
-| `/health/ready` | Readiness check |
-| `/api/v1/info` | Application information |
-| `/metrics` | Prometheus metrics |
-| `/docs` | Interactive API documentation |
-
-### Configuration
-
-The application supports the following environment variables:
-
-| Variable | Default |
-|---|---|
-| `APP_NAME` | AWS DevOps Platform |
-| `APP_VERSION` | 1.0.0 |
-| `APP_ENV` | development |
-
-Application request logs are written to stdout in JSON format.
-
-### Testing
-
-Run the following commands from the `app` directory with the virtual environment activated:
-
-```powershell
 python -m pip install -r requirements-dev.txt
 python -m pytest -v
 python -m ruff check src tests
 python -m ruff format --check src tests
 python -m pip check
+python -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 ```
 
-All six application tests passed during local verification. One dependency deprecation warning remains in the test client.
+On Linux/macOS, activate the virtual environment with `source .venv/bin/activate`.
 
-## Docker Containerization
+| Endpoint | Purpose |
+|---|---|
+| `/` | Application overview |
+| `/health/live` | Liveness |
+| `/health/ready` | Readiness |
+| `/api/v1/info` | Application information |
+| `/metrics` | Prometheus metrics |
+| `/docs` | Interactive API documentation |
 
-The application is packaged using a multi-stage Docker build with Python 3.11 and a Debian slim base image.
+Configuration is provided through `APP_NAME`, `APP_VERSION` and `APP_ENV`. Application request logs are emitted as JSON to stdout.
 
-Runtime dependencies are pinned in `app/requirements.lock`. Development dependencies and test files are excluded from the production image.
+### 2. Build and run with Docker
 
-### Build the image
-
-Run the following command from the repository root:
+From the repository root:
 
 ```bash
 docker build --pull -t aws-devops-platform:1.0.0 -f app/Dockerfile app
-```
-
-### Run the container
-
-```bash
 docker run -d --name devops-sample-api \
-  -p 127.0.0.1:8080:8000 \
-  --read-only \
+  -p 127.0.0.1:8080:8000 --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=64m \
-  --cap-drop ALL \
-  --security-opt no-new-privileges:true \
-  --memory 256m \
-  --cpus 0.5 \
-  -e APP_ENV=local-docker \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --memory 256m --cpus 0.5 -e APP_ENV=local-docker \
   aws-devops-platform:1.0.0
 ```
 
-The application is available at `http://localhost:8080`.
-
-### Container verification
+After the container is ready:
 
 ```bash
-docker ps
-docker inspect devops-sample-api --format '{{.State.Health.Status}}'
+curl -f http://localhost:8080/health/ready
 docker exec devops-sample-api id
 docker logs devops-sample-api
-docker stats --no-stream devops-sample-api
+docker rm -f devops-sample-api
 ```
 
-### Security controls
+The image uses a multi-stage Python 3.11 Debian Trixie slim build, pinned runtime dependencies and a non-root user (UID 10001).
 
-- Non-root container user (UID 10001).
-- Read-only root filesystem.
-- All Linux capabilities dropped.
-- Privilege escalation restricted.
-- CPU and memory limits.
-- HTTP-based container health check.
-
-The filesystem, capability, privilege and resource restrictions are applied through container runtime options.
-
-### Local verification results
-
-| Parameter | Result |
-|---|---|
-| Docker image size | 171 MB |
-| Observed CPU usage | 0.12% |
-| Observed memory usage | 48.16 MiB |
-| Configured memory limit | 256 MiB |
-
-These measurements were collected during local container verification and do not represent production load testing.
-
-### Stop and remove the container
+### 3. Deploy to local Kubernetes
 
 ```bash
-docker stop -t 10 devops-sample-api
-docker rm devops-sample-api
+minikube start -p devops-assessment --driver=docker \
+  --cpus=2 --memory=4096 --kubernetes-version=v1.34.1
+minikube addons enable metrics-server -p devops-assessment
+minikube image load aws-devops-platform:1.0.0 -p devops-assessment
+helm lint helm/sample-api -f helm/sample-api/values-local.yaml
+helm upgrade --install sample-api helm/sample-api \
+  --kube-context devops-assessment --namespace sample-api \
+  --create-namespace -f helm/sample-api/values-local.yaml \
+  --atomic --wait --timeout 5m
+kubectl --context devops-assessment get all -n sample-api
+kubectl --context devops-assessment port-forward \
+  svc/sample-api 8080:80 -n sample-api
 ```
+
+Access the API at `http://localhost:8080`. The chart includes health probes, resource limits, a ClusterIP service, two initial replicas, HPA, PDB and restricted container security settings. Additional cluster resources may be needed for the observability stack.
 
 ## AWS Infrastructure
 
-AWS infrastructure is defined using Terraform. The configuration is organized into reusable modules and a separate production environment.
-
-### Requirements
-
-- Terraform 1.10 or later (below 2.0).
-- AWS provider 6.x.
-- AWS credentials are required only for operations that access AWS.
-
-The configuration was locally initialized using Terraform 1.13.3 and AWS provider 6.75.0.
-
-### Directory structure
-
-```text
-terraform/
-├── bootstrap/
-├── modules/
-└── environments/
-    └── production/
-```
-
-The bootstrap configuration manages the S3 bucket required for Terraform remote state. The production environment will use reusable infrastructure modules.
-
-### Remote state
-
-Terraform uses an S3 backend with native state locking.
-
-The bootstrap configuration includes:
-
-- S3 bucket versioning.
-- Server-side encryption.
-- Public access blocking.
-- Bucket owner enforced object ownership.
-- HTTPS-only bucket policy.
-- Protection against accidental bucket destruction through Terraform.
-
-The production backend uses a partial configuration. An example configuration is provided in `terraform/environments/production/backend.hcl.example`.
-
-### Local validation
-
-The Terraform configuration can be initialized and validated without connecting to the remote state backend.
-
-Run the following commands from the repository root:
-
-```bash
-terraform fmt -check -recursive terraform
-
-terraform -chdir=terraform/bootstrap init -backend=false
-terraform -chdir=terraform/bootstrap validate
-
-terraform -chdir=terraform/environments/production init -backend=false
-terraform -chdir=terraform/environments/production validate
-```
-
-Provider lock files are maintained in version control with checksums for Windows AMD64 and Linux AMD64.
-
-### Deployment status
-
-AWS resources have not been provisioned as part of this assessment. Local validation does not verify AWS permissions, service quotas or deployment behavior.
-
-### VPC and Networking
-
-The VPC module defines a two-availability-zone network for the production environment.
+The production Terraform environment targets `ap-south-1`.
 
 | Component | Configuration |
 |---|---|
-| Region | ap-south-1 |
-| VPC CIDR | 10.0.0.0/16 |
-| Public subnets | 2 |
-| Private subnets | 2 |
-| Internet Gateway | 1 |
-| NAT Gateways | 1 per availability zone |
-| VPC Flow Logs | CloudWatch Logs |
-| Log retention | 30 days |
-
-Public subnets are intended for internet-facing load balancers and NAT Gateways. Private subnets are intended for EKS worker nodes and application workloads.
-
-Each private subnet uses a NAT Gateway in the same availability zone. Automatic public IP assignment is disabled for both public and private subnets.
-
-Subnet discovery tags are configured for future AWS Load Balancer Controller integration.
-
-VPC Flow Logs capture accepted and rejected network traffic. Log delivery uses a dedicated IAM role with restricted CloudWatch Logs permissions.
-
-The network configuration is reusable through the Terraform VPC module. CIDR ranges, availability zones and Flow Logs settings are configurable through the production environment.
-
-### VPC module tests
-
-Terraform native tests use a mock AWS provider to verify the expected network topology and configuration without provisioning AWS resources.
-
-```bash
-terraform -chdir=terraform/modules/vpc init -backend=false
-terraform -chdir=terraform/modules/vpc test
-```
-
-The tests cover subnet counts, NAT Gateway counts, private subnet configuration, DNS settings, Flow Logs configuration and rejection of single-availability-zone configurations.
-
-The infrastructure has not been deployed to AWS. Network connectivity, IAM authorization and log delivery have not been verified against live AWS resources.
-
-### Container Registry (Amazon ECR)
-
-The ECR module defines a private container registry for application images.
-
-| Configuration | Value |
-|---|---|
-| Repository | aws-devops-platform-production |
-| Image tags | Immutable |
-| Scan on push | Enabled |
-| Encryption | AES256 |
-| Maximum image count | 50 |
-| Untagged image retention | 7 days |
-
-The repository is configured with protection against accidental Terraform destruction and forced deletion of non-empty repositories.
-
-Image lifecycle rules manage storage by expiring old and untagged images. Retention settings are configurable through the production environment.
-
-Application images will use versioned tags associated with Git commits instead of the `latest` tag.
-
-Registry access will be managed through IAM roles. The CI/CD role will publish images, while EKS worker nodes will receive image pull permissions.
-
-### ECR module tests
-
-Run the following commands from the repository root:
-
-```bash
-terraform -chdir=terraform/modules/ecr init -backend=false
-terraform -chdir=terraform/modules/ecr validate
-terraform -chdir=terraform/modules/ecr test
-```
-
-The tests use a mock AWS provider to verify repository security settings, lifecycle configuration and input validation.
-
-No AWS resources have been provisioned. Registry authentication, image publishing, vulnerability scanning and image expiration have not been verified against live AWS services.
-
-Image retention must be coordinated with deployment and rollback requirements before production use.
-
-All four ECR module tests passed during local verification.
-
-### Kubernetes Infrastructure (Amazon EKS)
-
-The EKS module defines a managed Kubernetes cluster with a managed EC2 node group in private subnets across two availability zones.
-
-| Configuration | Value |
-|---|---|
-| Kubernetes version | 1.34 (configurable) |
-| Worker instance type | t3.large |
-| Node operating system | Amazon Linux 2023 |
-| Capacity type | On-demand |
-| Minimum nodes | 2 |
-| Desired nodes | 2 |
-| Maximum nodes | 4 |
-| Root volume | 30 GiB encrypted gp3 |
-| API endpoint | Private by default |
-| Control plane logging | All five log types |
-| Log retention | 30 days |
-
-The cluster uses dedicated IAM roles for the control plane, worker nodes, VPC CNI and EBS CSI driver.
-
-Worker nodes use IAM-based ECR image pull permissions. IMDSv2 is required, and root volumes are encrypted.
-
-Cluster administration is managed through explicit EKS access entries. Implicit cluster creator administrator permissions are disabled.
-
-#### Managed add-ons
-
-- Amazon VPC CNI
-- CoreDNS
-- kube-proxy
-- Amazon EBS CSI driver
-- EKS Pod Identity Agent
-
-Pod Identity provides dedicated AWS permissions to the VPC CNI and EBS CSI workloads.
-
-#### Cluster access
-
-The Kubernetes API endpoint is private by default. Administrative and deployment operations require network connectivity to the VPC and appropriate IAM and Kubernetes authorization.
-
-The planned CI/CD deployment job requires a VPC-connected runner.
-
-#### EKS module tests
-
-```bash
-terraform -chdir=terraform/modules/eks init -backend=false
-terraform -chdir=terraform/modules/eks validate
-terraform -chdir=terraform/modules/eks test
-```
-
-The tests use a mock AWS provider to verify cluster security, node configuration, managed add-ons and input validation.
-
-#### Deployment considerations
-
-AWS resources have not been provisioned. Cluster creation, node registration, add-on compatibility, system-image registry access and IAM authorization have not been verified against live AWS services.
-
-Node capacity and scaling limits are initial configuration values rather than load-tested production sizing. Automatic workload-driven node scaling is not configured.
-
-Before deployment, verify the Kubernetes version, pin compatible add-on versions and configure authorized administrator access and private network connectivity.
-
-### IAM and GitHub Actions Authentication
-
-GitHub Actions uses AWS IAM OpenID Connect (OIDC) federation instead of permanent AWS access keys.
-
-Separate IAM roles are configured for image publishing and application deployment.
-
-| Role | Access |
-|---|---|
-| CI publishing role | Application ECR repository |
-| CD deployment role | EKS cluster discovery and application namespace |
-| Application role | Application-specific Secrets Manager secret |
-
-The CI role trust policy is restricted to the configured GitHub repository and main branch. The CD role trust policy is restricted to the production GitHub environment.
-
-Deployment access uses EKS access entries and a namespace-scoped access policy.
-
-The production GitHub environment must restrict authorized deployment branches. Deployment also requires a runner with network connectivity to the private EKS API endpoint.
-
-An existing GitHub OIDC provider can be reused if one is already configured in the AWS account.
-
-### Secrets Management
-
-AWS Secrets Manager is used to define application-specific secret storage.
-
-The Terraform configuration manages secret metadata, recovery settings, IAM permissions and an EKS Pod Identity association. Actual secret values are not included in the repository or Terraform configuration.
-
-The application identity is restricted to the following Kubernetes resources:
-
-- Namespace: `sample-api`
-- Service account: `sample-api`
-
-The application IAM role has read-only access to its designated secret.
-
-Secret values must be populated separately by an authorized operator. The current sample application does not require runtime secrets, and secret retrieval or injection has not been implemented.
-
-### IAM and Secrets module tests
-
-```bash
-terraform -chdir=terraform/modules/iam init -backend=false
-terraform -chdir=terraform/modules/iam test
-
-terraform -chdir=terraform/modules/secrets init -backend=false
-terraform -chdir=terraform/modules/secrets test
-```
-
-The tests use mock AWS providers to verify OIDC trust restrictions, repository-scoped permissions, namespace-scoped deployment access, secret recovery settings and workload identity configuration.
-
-Live AWS authentication, IAM authorization and secret retrieval have not been tested.
-
-### Terraform Validation
-
-The infrastructure is organized into five reusable modules and a production root module. Remote state infrastructure is managed through a separate bootstrap configuration.
-
-| Module | Responsibility |
-|---|---|
-| VPC | Networking, routing and network visibility |
-| ECR | Private container registry |
-| EKS | Kubernetes cluster and managed worker nodes |
-| IAM | GitHub OIDC and CI/CD access |
-| Secrets | Secret storage and application workload identity |
-
-#### Local verification
-
-Run the validation script from the repository root:
+| Remote state | Encrypted, versioned S3 bucket with native state locking |
+| VPC | Two availability zones, two public and two private subnets, NAT gateway per AZ |
+| ECR | Private registry, immutable tags, scan on push and lifecycle rules |
+| EKS | Kubernetes 1.34, private API, managed private nodes (2–4), encrypted gp3 root volumes |
+| IAM | GitHub OIDC, separate publishing and deployment roles, namespace-scoped EKS access |
+| Secrets Manager | Application secret metadata and scoped EKS Pod Identity association |
+| AWS logging | VPC flow logs and EKS control plane logs in CloudWatch |
+
+### Validate without provisioning AWS resources
 
 ```bash
 bash scripts/validate-terraform.sh
@@ -392,159 +169,78 @@ Windows PowerShell:
 .\scripts\validate-terraform.ps1
 ```
 
-The scripts check Terraform formatting, initialize providers without connecting to the remote backend, validate configurations and execute mock-provider tests.
+The scripts check formatting, initialize providers without the remote backend, validate configurations and execute mock-provider tests. Provider lock files are tracked.
 
-#### Infrastructure security scanning
+See the [Terraform deployment runbook](docs/runbooks/terraform-deployment.md) for live deployment prerequisites and instructions. No AWS resources were provisioned for this assessment.
 
-Checkov is used to identify potential security misconfigurations in the Terraform configuration.
+## CI/CD Pipeline
 
-```bash
-checkov --directory terraform --framework terraform --compact
-```
+### Continuous Integration
 
-Security findings must be reviewed and either resolved or documented with an explicit justification.
+[CI workflow](.github/workflows/ci.yml) runs on pull requests to `main`, pushes to `main` and manual dispatch. It performs application linting and tests, Terraform validation and mock tests, advisory Checkov scanning, application Helm linting and rendering, Docker build, Trivy scanning, non-root user verification and container smoke tests.
 
-#### Deployment
+Checkov and Trivy reports are uploaded as workflow artifacts. Trivy blocks fixable HIGH and CRITICAL findings; unpatched findings remain visible for review. CI does not require AWS credentials.
 
-See the [Terraform deployment runbook](docs/runbooks/terraform-deployment.md) for provisioning instructions and prerequisites.
+### Continuous Delivery
 
-#### Verification scope
+[CD workflow](.github/workflows/cd.yml) is manually triggered. It is designed to verify successful CI for the selected main branch commit, rebuild and scan the image, authenticate using AWS OIDC, publish an immutable image tag to ECR and deploy through Helm using a VPC-connected runner. Helm atomic upgrades provide rollback on upgrade failure; the workflow also checks rollout status.
 
-No live AWS infrastructure has been provisioned as part of this assessment.
+| GitHub Actions variable | Purpose |
+|---|---|
+| `AWS_REGION` | AWS region |
+| `AWS_ECR_REPOSITORY` | ECR repository name |
+| `AWS_EKS_CLUSTER_NAME` | Target cluster |
+| `AWS_PUBLISH_ROLE_ARN` | Image publishing role |
+| `AWS_DEPLOY_ROLE_ARN` | Deployment role |
 
-Local validation and mock-provider tests verify configuration structure and selected architectural assertions. They do not guarantee successful AWS provisioning, runtime connectivity, service compatibility or IAM authorization.
+Publishing variables must be available to the publish job; deployment variables must be available to the production deployment job. Configure the `production` GitHub environment to restrict deployment to authorized branches. Deployment requires a trusted self-hosted Linux x64 runner labeled `eks-deploy`, AWS CLI, Helm, kubectl, private EKS connectivity, a pre-created `sample-api` namespace and Metrics Server.
 
-## Kubernetes Deployment
-
-The application is packaged as a Helm chart for local Kubernetes testing and AWS EKS deployment.
-
-### Chart features
-
-- Configurable container image and environment settings
-- Kubernetes Deployment and ClusterIP Service
-- Startup, liveness and readiness probes
-- CPU and memory requests and limits
-- Non-root container execution and read-only root filesystem
-- Horizontal Pod Autoscaler
-- Pod Disruption Budget
-- Rolling updates and Helm rollback support
-- ConfigMap-based application configuration
-
-### Local deployment
-
-Prerequisites: Docker, Minikube, kubectl and Helm.
-
-```bash
-minikube start -p devops-assessment \
-  --driver=docker \
-  --cpus=2 \
-  --memory=4096 \
-  --kubernetes-version=v1.34.1
-
-minikube addons enable metrics-server -p devops-assessment
-
-docker build -t aws-devops-platform:1.0.0 \
-  -f app/Dockerfile app
-
-minikube image load aws-devops-platform:1.0.0 \
-  -p devops-assessment
-```
-
-Validate the chart:
-
-```bash
-helm lint ./helm/sample-api \
-  -f ./helm/sample-api/values-local.yaml
-```
-
-Deploy the application:
-
-```bash
-helm upgrade --install sample-api ./helm/sample-api \
-  --kube-context devops-assessment \
-  --namespace sample-api \
-  --create-namespace \
-  -f ./helm/sample-api/values-local.yaml \
-  --atomic --wait --timeout 5m
-```
-
-Verify resources:
-
-```bash
-kubectl --context devops-assessment get all -n sample-api
-```
-
-Access the application:
-
-```bash
-kubectl --context devops-assessment \
-  port-forward service/sample-api 8080:80 -n sample-api
-```
-
-Application endpoints are available at `http://localhost:8080`.
-
-### Production configuration
-
-The production values file enables autoscaling and production environment settings. The CI/CD pipeline supplies the ECR image repository and image tag during deployment.
-
-Production deployment requires an accessible EKS cluster, authorized deployment identity, application namespace and Metrics Server.
-
-### Verification scope
-
-Local verification covers Helm rendering, Kubernetes deployment, application health, container security, pod recovery, rolling updates and rollback.
-
-AWS EKS deployment and workload identity integration require live environment verification. Resource sizing and autoscaling thresholds are initial configuration values and have not been validated through production load testing.
-
-### Container Security Scanning
-
-Trivy scans container images for high and critical vulnerabilities in operating system packages and application dependencies.
-
-The CI workflow generates a complete vulnerability report and blocks builds containing high or critical vulnerabilities with available fixes.
-
-Unpatched vulnerabilities remain visible in the security report and require review before production deployment.
-
-Security improvements implemented:
-
-- Removed unnecessary Python packaging tools from the runtime image.
-- Migrated the base image from Debian Bookworm to Debian Trixie.
-- Applied available operating system package updates.
-- Retained non-root execution and read-only filesystem support.
-
-The latest scan reported 47 high-severity and zero critical vulnerabilities in Debian packages. No high or critical vulnerabilities were reported in the scanned Python dependencies.
-
-Outstanding operating system vulnerabilities require periodic review and remediation when upstream patches become available.
+**Execution status:** CI passed on pull requests and main. Successful end-to-end AWS CD execution has not been performed. Local Helm deployment, rolling updates and rollback were verified separately.
 
 ## Monitoring and Alerting
 
-The platform uses Prometheus, Grafana and Alertmanager through kube-prometheus-stack.
+Prometheus, Grafana and Alertmanager are deployed using kube-prometheus-stack (chart 94.5.0). A ServiceMonitor discovers application metrics, a version-controlled Grafana dashboard displays request rate, errors, latency and resource usage, and PrometheusRule defines application alerts.
 
-- Kubernetes infrastructure and application metrics collection.
-- Automatic application discovery using ServiceMonitor.
-- Version-controlled Grafana dashboards provisioned through Kustomize.
-- Application availability, error rate, latency and replica availability alerts.
-- Separate local and production monitoring configurations.
+Local validation included a controlled metrics scrape failure, alert firing, Alertmanager reception and recovery. This test demonstrates scrape monitoring, not an actual application outage or external notification delivery.
 
-The monitoring stack was validated locally using Minikube, including a controlled scrape failure and alert recovery test.
-
-Production monitoring configuration is provided but has not been deployed to AWS.
-
-For deployment and troubleshooting instructions, see the [Monitoring and Alerting Runbook](docs/runbooks/monitoring-alerting.md).
+See the [monitoring runbook](docs/runbooks/monitoring-alerting.md) for installation, queries and troubleshooting.
 
 ## Centralized Logging
 
-The platform uses Grafana Alloy and Loki to collect and query structured application logs.
+Grafana Alloy (chart 1.16.0) collects application container logs and forwards them to Loki (chart 7.7.0). Grafana provides centralized LogQL queries and JSON filtering. Collector RBAC is scoped to the application namespace.
 
-- Kubernetes-native log discovery and collection.
-- Centralized logs from multiple application replicas.
-- JSON parsing and filtering using LogQL.
-- Automatic Loki datasource provisioning in Grafana.
-- Configurable retention and persistent storage.
-
-The logging pipeline was validated locally using Minikube. Production configuration is provided but has not been deployed to AWS.
-
-See the [Centralized Logging Runbook](docs/runbooks/centralized-logging.md) for deployment and troubleshooting instructions.
+See the [logging runbook](docs/runbooks/centralized-logging.md) for installation, datasource provisioning and verification.
 
 ## Security
 
-Security controls, scanning policies and known limitations
-are documented in [Security](docs/security.md).
+Implemented controls include private EKS connectivity, scoped IAM roles, OIDC authentication, encrypted storage, Secrets Manager metadata, workload identity, non-root containers, read-only root filesystems, dropped capabilities, seccomp, namespace-scoped Alloy RBAC and vulnerability scanning.
+
+Actual application secret values are not stored in Terraform or the repository. The sample application does not require secrets and does not implement runtime secret retrieval.
+
+See [Security](docs/security.md) and the [security review](docs/security-review.md) for controls, residual findings and limitations. A passing CI run does not imply zero vulnerabilities.
+
+## Validation Results
+
+| Validation | Result |
+|---|---|
+| Application tests | 6 passed |
+| Terraform mock-provider tests | 27 passed |
+| Docker runtime and health checks | Passed |
+| Local Kubernetes deployment, recovery and rollback | Verified |
+| GitHub Actions CI | Passed |
+| Metrics, dashboard and alert recovery | Verified locally |
+| Centralized application logging | Verified locally |
+| Alloy least-privilege configuration | Implemented; local verification reported |
+| Live AWS provisioning and end-to-end CD | Not performed |
+
+See [Validation Results](docs/validation.md) for the validation scope.
+
+## Known Limitations
+
+- AWS provisioning, IAM authorization, workload identity and production CD require live environment validation.
+- Production observability configuration requires storage, capacity and security review; high availability and external alert delivery were not validated.
+- Resource sizing, scaling thresholds and alert thresholds are initial baselines, not load-tested production targets. Automatic node scaling is not configured.
+- Outstanding Checkov findings and unpatched container vulnerabilities require review before production use.
+- Repository and environment protection settings must be verified against the available GitHub plan. Image retention must be coordinated with rollback requirements.
+
+The project is an assessment implementation with production-oriented design choices, not a certified production-ready deployment.
