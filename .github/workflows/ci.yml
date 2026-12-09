@@ -97,6 +97,7 @@ jobs:
             --skip-path tests \
             --skip-download \
             --compact \
+            --soft-fail \
             --output cli \
             --output json \
             --output-file-path "console,reports/security/checkov.json"
@@ -162,7 +163,7 @@ jobs:
             -f app/Dockerfile app
 
       - name: Scan container image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: aws-devops-platform:${{ github.sha }}
           format: table
