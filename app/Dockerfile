@@ -10,7 +10,8 @@ RUN python -m venv "${VIRTUAL_ENV}"
 COPY requirements.lock .
 
 RUN pip install --no-cache-dir -r requirements.lock \
-  && pip check
+  && pip check \
+  && python -m pip uninstall -y setuptools wheel pip
 
 
 FROM python:3.11-slim-bookworm AS runtime
@@ -23,6 +24,8 @@ ENV VIRTUAL_ENV=/opt/venv \
   APP_ENV=production
 
 ENV PATH="${VIRTUAL_ENV}/bin:${PATH}"
+
+RUN /usr/local/bin/python -m pip uninstall -y setuptools wheel pip
 
 RUN groupadd --gid 10001 appgroup \
   && useradd --uid 10001 \
