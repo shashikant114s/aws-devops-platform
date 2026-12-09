@@ -513,3 +513,19 @@ Security improvements implemented:
 The latest scan reported 47 high-severity and zero critical vulnerabilities in Debian packages. No high or critical vulnerabilities were reported in the scanned Python dependencies.
 
 Outstanding operating system vulnerabilities require periodic review and remediation when upstream patches become available.
+
+## Monitoring and Alerting
+
+The platform uses Prometheus, Grafana and Alertmanager through kube-prometheus-stack.
+
+- Kubernetes infrastructure and application metrics collection.
+- Automatic application discovery using ServiceMonitor.
+- Version-controlled Grafana dashboards provisioned through Kustomize.
+- Application availability, error rate, latency and replica availability alerts.
+- Separate local and production monitoring configurations.
+
+The monitoring stack was validated locally using Minikube, including a controlled scrape failure and alert recovery test.
+
+Production monitoring configuration is provided but has not been deployed to AWS.
+
+For deployment and troubleshooting instructions, see the [Monitoring and Alerting Runbook](docs/runbooks/monitoring-alerting.md).

@@ -1,0 +1,27 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+
+metadata:
+  name: sample-api
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: sample-api
+
+spec:
+  jobLabel: app.kubernetes.io/name
+
+  namespaceSelector:
+    matchNames:
+      - sample-api
+
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sample-api
+      app.kubernetes.io/instance: sample-api
+
+  endpoints:
+    - port: http
+      path: /metrics
+      scheme: http
+      interval: 15s
+      scrapeTimeout: 10s
